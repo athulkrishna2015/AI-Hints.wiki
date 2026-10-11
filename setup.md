@@ -27,7 +27,7 @@ When cloning for the first time, initialize the `ai-latex-fixer` Git submodule s
 ```shell
 git clone https://github.com/athulkrishna2015/AI-Hints.git
 cd AI-Hints
-git submodule update --init
+git submodule update --init --recursive
 ```
 
 ### 2. Local Testing (Symlinking)
@@ -80,13 +80,13 @@ python3 update_deps.py
 python make_ankiaddon.py
 
 # Set an explicit version:
-python make_ankiaddon.py 1.6.1
+python make_ankiaddon.py 8.5.1
 
 # Remove older local packages before building:
 python make_ankiaddon.py --clean
 ```
 
-This produces a timestamped file like `AI_Hints_v7.0.5_202608280017.ankiaddon` in the repo root. Existing `.ankiaddon` packages are preserved by default; pass `--clean` to remove them.
+This produces a timestamped file like `AI_Hints_v8.5.1_202610120017.ankiaddon` in the repo root. Existing `.ankiaddon` packages are preserved by default; pass `--clean` to remove them.
 
 **What gets included in the package** (all Python source under `addon/`, `addon/latex_fixer/`, `addon/json_repair/`, `addon/config.json`, `VERSION`, `manifest.json`).
 
@@ -100,7 +100,7 @@ python bump.py minor      # minor
 python bump.py major      # major
 ```
 
-`bump.py` follows `major.minor.patch` semver (e.g. `7.0.4` → `7.0.5`).
+`bump.py` follows `major.minor.patch` semver (e.g. `8.5.0` → `8.5.1`).
 
 ## Running Tests
 
@@ -192,12 +192,24 @@ python3 -B -m unittest discover -s tests -p "test_*.py"
    Publishing fires the `Release` workflow (`.github/workflows/release.yml`), which runs the unit tests, rebuilds `AI_Hints_vX.Y.Z_<timestamp>.ankiaddon` from the tag, attaches it to the release, and uploads it to AnkiWeb (addon `2119980872`, preserving its title/tags/support page/branch).
 7. (Automatic) The workflow uploads to AnkiWeb right after attaching the asset. Verify the listing afterwards. Manual fallback: <https://ankiweb.net/shared/upload>.
 
-One-time CI setup: repo Settings → Secrets and variables → Actions → Secrets must contain `ANKIWEB_USERNAME` (AnkiWeb login email) and `ANKIWEB_PASSWORD` (plain-password auth; interactive 2FA is unsupported). To rebuild/republish an existing tag without cutting a new release: Actions → Release → Run workflow → enter the tag.
+One-time CI setup: repo Settings → Secrets and variables → Actions → Secrets must contain `ANKIWEB_USERNAME` (AnkiWeb login email) and `ANKIWEB_PASSWORD` (plain-password auth; interactive 2FA is unsupported).
+
+The workflow can also be driven by hand from Actions → Release → Run workflow:
+
+| `tag` | `dry_run` | What happens |
+| --- | --- | --- |
+| an existing release tag | off | Rebuilds, re-attaches, and re-uploads to AnkiWeb (the usual republish path). |
+| an existing release tag | on | Tests + build + description check only; nothing is published. |
+| a **branch** (e.g. `master`) | on | Same rehearsal, but built from the branch instead of a tag. |
+| a **branch** | off | Refused. Nothing is ever published off an untagged commit. |
+
+Use a `dry_run` to rehearse a pipeline change before it ships. A ref that is neither a tag nor a branch fails immediately with a readable error, instead of surfacing later as a raw `upload-pack: not our ref` from `actions/checkout`.
 
 CI notes worth knowing:
 - The test gate runs a stable subset (`test_ai_undo`, `test_card_parser`, `test_cloze_scenarios`, `test_pregeneration_logic`, `test_race_condition_fix`, `test_edit_item.py`), one interpreter per file. Runners have no Anki install, so the workflow provides a tiny `anki.errors` stub; everything else is mocked by the tests themselves.
 - Keep `addon/latex_fixer` pinned to a commit reachable upstream — an orphaned pin breaks recursive checkouts (and would silently ship CI artifacts without the fixer).
-- AnkiWeb silently wipes over-long descriptions (verified: 8KB+ emptied, ~4KB sticks), so the workflow uploads the first ~3.5KB of `README.md`, not the whole file.
+- The listing description is the full `README.md`, uploaded on every release. AnkiWeb **rejects** descriptions over 65,535 bytes (it does not truncate — the listing silently keeps its previous text), so a pre-flight size check fails the build instead of shipping a stale description. Current README: ~22 KB.
+- `addon/VERSION` and `manifest.json` are the version of the **last release**. `make_ankiaddon.py` bumps them on the next build, so keep them in step with what is actually published — CI forces the tag's version anyway, but a local build without an argument uses these.
 
 ## Get Your API Keys
 
